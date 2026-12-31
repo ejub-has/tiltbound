@@ -1,0 +1,26 @@
+[package]
+name = "tiltbound"
+version = "0.1.0"
+edition = "2021"
+description = "An action-adventure pinball hybrid with GBA-style pre-rendered rooms"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Deliberately dependency-free: the game renders into a plain framebuffer and
+# web/main.js is the whole host layer, so no wasm-bindgen step is needed.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Bot play-tests simulate hours of pinball, so tests need optimised code.
+[profile.test]
+opt-level = 3
+[profile.dev]
+opt-level = 2

@@ -1,0 +1,61 @@
+:root {
+  --bg: #0a0b0f; --glass: rgba(255,255,255,.04); --glass-hover: rgba(255,255,255,.07);
+  --line: rgba(255,255,255,.08); --line-strong: rgba(255,255,255,.16);
+  --text: #f4f5f7; --text-2: #a1a6b3; --accent: #7c5cff; --bad: #f87171;
+  --r-sm: 10px; --r: 16px; --blur: blur(16px) saturate(140%);
+  --shadow: 0 8px 32px rgba(0,0,0,.45); --glow: 0 0 24px rgba(124,92,255,.35);
+  --font: "Inter", "Geist", system-ui, sans-serif;
+  --ease: cubic-bezier(.2,.8,.2,1); --t: 200ms;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text);
+  font: 400 15px/1.6 var(--font); -webkit-font-smoothing: antialiased; overflow: hidden;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(600px circle at 15% 10%, rgba(124,92,255,.18), transparent 60%),
+              radial-gradient(500px circle at 85% 80%, rgba(34,211,238,.12), transparent 60%);
+}
+main {
+  height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 12px; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+/* main.js sizes the canvas in whole device pixels so the art stays crisp. */
+canvas {
+  image-rendering: pixelated; border-radius: var(--r-sm); outline: 0;
+  box-shadow: var(--shadow), 0 0 0 1px var(--line-strong);
+}
+canvas:focus-visible { box-shadow: var(--shadow), 0 0 0 1px var(--accent), var(--glow); }
+#status { margin: 0; color: var(--text-2); }
+#status:empty { display: none; }
+#status.bad { color: var(--bad); max-width: 65ch; text-align: center; }
+footer { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: center; font-size: 13px; color: var(--text-2); }
+kbd { padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--glass); color: var(--text); font: 500 12px var(--font); }
+button {
+  min-height: 40px; padding: 8px 16px; color: var(--text); font: 500 13px var(--font); cursor: pointer;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-sm);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  transition: background var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+button:hover { background: var(--glass-hover); border-color: var(--line-strong); }
+button:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124,92,255,.25); }
+#pads { display: none; width: 100%; max-width: 640px; gap: 12px; }
+#pads .mid { display: grid; gap: 8px; flex: 1; }
+#pads .flip { flex: 1.4; min-height: 132px; font-size: 24px; border-radius: var(--r); }
+#pads button { touch-action: none; }
+#pads button.down { background: var(--glass-hover); border-color: var(--accent); box-shadow: var(--glow); }
+@media (pointer: coarse) {
+  #pads { display: flex; }
+  footer span { display: none; }
+}
+/* Landscape phones: thumbs sit either side of the picture. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  main { padding: 4px; }
+  footer { display: none; }
+  #pads { position: fixed; inset: auto 0 0 0; max-width: none; padding: 8px; justify-content: space-between; pointer-events: none; }
+  #pads button { pointer-events: auto; opacity: .75; }
+  #pads .flip { flex: 0 0 104px; min-height: 50dvh; }
+  #pads .mid { position: fixed; right: 8px; top: 8px; width: 104px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
