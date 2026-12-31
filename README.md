@@ -17,6 +17,8 @@ flowchart LR
 
 Each world has five rooms and a boss. A drained ball drops to the room below, where switches, crates and foes have reset.
 
+A ball entering a room falls gently, and doors ignore it, until a flipper touches it. If it drains untouched you get one free serve per visit.
+
 ## Controls
 
 | Action | Keyboard | Touch |
@@ -69,7 +71,7 @@ flowchart TB
 ```
 
 - **Graphics.** The picture is 240×160 in 15-bit colour, like a GBA. Each room is ray-marched once into a still with baked shadows; moving objects are small 3D models tested against its depth.
-- **Tests.** `cargo test` has a clumsy bot play every room to prove each door, star, boss and minigame is reachable, then finish whole new games using only button presses.
+- **Tests.** `cargo test` has a clumsy bot play every room to prove each door, star, boss and minigame is reachable, then a bot with rough aim play the whole campaign, world by world, using only button presses. `tests/entry.rs` checks that every way into a room leaves time to react.
 - **Room pictures.** `cargo run --release --example shots -- OUT_DIR 2 7 13` writes PPM images, handy when editing rooms.
 
 > [!NOTE]

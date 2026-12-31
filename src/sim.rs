@@ -26,6 +26,11 @@ const FLIP_UP: f32 = -0.52;
 const FLIP_SPEED: f32 = 21.0;
 const MAX_SPEED: f32 = 520.0;
 const DRAIN_Y: f32 = 184.0;
+/// Until a flipper touches it, an entering ball falls gently and is capped.
+const SERVE_PULL: f32 = 0.6;
+const SERVE_SPEED: f32 = 160.0;
+/// Pause before an entering ball moves, so the eye can find it.
+const SERVE_HOLD: f32 = 0.5;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Sfx {
@@ -57,6 +62,8 @@ pub enum Event {
     Star,
     Enter(usize),
     Drain,
+    /// An unplayed ball was served again instead of draining.
+    Saved,
     Tent,
     BossDown,
     MiniWin,
@@ -102,7 +109,7 @@ impl Item {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Ball {
     pub p: V2,
     pub v: V2,
@@ -116,6 +123,10 @@ pub struct Ball {
     pub tube_id: usize,
     /// Ignores doors, tents and chutes while positive.
     pub cool: f32,
+    /// True from entering a room until the first flipper contact. Doors and the
+    /// tent ignore a serving ball, so it never leaves before you can play it.
+    pub serving: bool,
+    hold: f32,
     still: f32,
 }
 impl Ball {
@@ -129,6 +140,8 @@ impl Ball {
             tube: 0.0,
             tube_id: 0,
             cool: 0.5,
+            serving: true,
+            hold: SERVE_HOLD,
             still: 0.0,
         }
     }
@@ -356,6 +369,7 @@ pub enum Entry {
     FromDoor(usize),
 }
 
+#[derive(Clone)]
 pub struct Sim {
     pub room: Room,
     pub ctx: Ctx,
@@ -382,6 +396,8 @@ pub struct Sim {
     pub tilt: f32,
     nudges: f32,
     done: bool,
+    /// One free serve per visit if the ball drains before you touch it.
+    ball_save: bool,
     door_was_open: Vec<bool>,
     solid: Vec<(V2, V2)>,
     phys: Phys,
@@ -465,6 +481,7 @@ impl Sim {
             tilt: 0.0,
             nudges: 0.0,
             done: false,
+            ball_save: true,
             solid: boundary(),
             rng: Rng::new(seed),
         };
@@ -483,14 +500,22 @@ impl Sim {
         let drift = self.rng.range(-26.0, 26.0);
         let ball = match entry {
             Entry::Below => {
-                let climb = (2.0 * self.phys.gravity * 135.0).sqrt() + self.phys.drag * 130.0;
-                Ball::new(v(100.0, 176.0), v(drift, -climb))
+                let pull = self.phys.gravity * SERVE_PULL;
+                let climb = (2.0 * pull * 100.0).sqrt() + self.phys.drag * 70.0;
+                // Lean to one side so it comes down on a flipper, not the drain.
+                let lean = (6.0 + drift.abs() * 0.3) * drift.signum();
+                Ball::new(v(100.0, 176.0), v(lean, -climb))
             }
             Entry::FromDoor(to) => {
                 let d = self.room.doors.iter().find(|d| d.to == to).copied();
                 let d = d.unwrap_or(Door { side: Side::N, at: 100.0, to, cond: Cond::Open });
                 let n = d.inward();
-                Ball::new(d.pos() + n * 9.0, n * 70.0 + n.perp() * drift)
+                let p = d.pos() + n * 9.0;
+                // Roll out gently towards the nearer flipper.
+                let left = if (p.x - 100.0).abs() < 1.0 { drift < 0.0 } else { p.x < 100.0 };
+                let target = if left { 80.0 } else { 120.0 };
+                let fall = (2.0 * (PIVOT_Y - p.y) / (self.phys.gravity * SERVE_PULL)).sqrt();
+                Ball::new(p, n * 20.0 + v((target - p.x) / fall, 0.0))
             }
         };
         self.balls.push(ball);
@@ -544,6 +569,8 @@ impl Sim {
                 for k in [-1.0, 1.0] {
                     let mut b = src.clone();
                     b.tube = 0.0;
+                    b.serving = false;
+                    b.hold = 0.0;
                     if src.tube > 0.0 {
                         b.p = self.room.chutes[src.tube_id].to;
                     }
@@ -740,6 +767,7 @@ impl Sim {
                 collide_pair(a, &mut tail[0]);
             }
         }
+        let unplayed = balls.iter().all(|b| b.serving);
         balls.retain(|b| b.p.y < DRAIN_Y);
         self.balls = balls;
         if self.balls.is_empty() && !self.done {
@@ -747,6 +775,11 @@ impl Sim {
                 Some(m) if m.kind == MiniKind::Survive => {}
                 Some(_) => {
                     out.push(Event::Sfx(Sfx::Drain));
+                    self.spawn(Entry::Below);
+                }
+                None if unplayed && self.ball_save => {
+                    self.ball_save = false;
+                    out.push(Event::Saved);
                     self.spawn(Entry::Below);
                 }
                 None => {
@@ -772,6 +805,11 @@ impl Sim {
             return;
         }
 
+        if b.hold > 0.0 {
+            b.hold -= DT;
+            return;
+        }
+
         // Forces.
         let mut acc = v(0.0, self.phys.gravity);
         let mut drag = self.phys.drag;
@@ -788,18 +826,22 @@ impl Sim {
                 acc += (boss.p - b.p).norm() * boss.pulse;
             }
         }
+        if b.serving {
+            acc = acc * SERVE_PULL;
+        }
         b.v += acc * DT;
         b.v = b.v * (1.0 - drag * DT);
         b.w *= 1.0 - 0.8 * DT;
         let speed = b.v.len();
-        if speed > MAX_SPEED {
-            b.v = b.v * (MAX_SPEED / speed);
+        let limit = if b.serving { SERVE_SPEED } else { MAX_SPEED };
+        if speed > limit {
+            b.v = b.v * (limit / speed);
         }
         b.p += b.v * DT;
         roll(b);
 
         // Doors are part of the outer wall, so test them before bouncing.
-        if b.cool <= 0.0 && !self.done {
+        if b.cool <= 0.0 && !b.serving && !self.done {
             for d in &self.room.doors {
                 let rel = b.p - d.pos();
                 let n = d.inward();
@@ -856,7 +898,9 @@ impl Sim {
             let rad = mix(FLIP_R0, FLIP_R1, t);
             let n = (b.p - c).norm();
             let surf = (c + n * rad - f.pivot).perp() * (f.vel * f.side);
-            contact(b, c, rad, surf, 0.42, 0.25);
+            if contact(b, c, rad, surf, 0.42, 0.25).is_some() {
+                b.serving = false;
+            }
         }
         // The guard only blocks from above, so balls still launch up through it.
         if self.guard > 0.0 && b.v.y > 0.0 && (163.0..172.0).contains(&b.p.y) {
@@ -946,7 +990,7 @@ impl Sim {
             }
         }
         if let (true, Some(p)) = (self.ctx.tent_here, self.room.tent) {
-            let ready = b.cool <= 0.0;
+            let ready = b.cool <= 0.0 && !b.serving;
             if contact(b, p, TENT_R, still, 0.5, 0.1).is_some() && ready {
                 b.cool = 2.0;
                 out.push(Event::Tent);

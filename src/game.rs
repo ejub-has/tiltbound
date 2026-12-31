@@ -278,6 +278,10 @@ impl Game {
             Event::Enter(_) | Event::Drain if self.after_boss > 0.0 && (self.race.is_some() || self.room == FINAL) => {}
             Event::Enter(to) => self.climb(to),
             Event::Drain => self.fall(),
+            Event::Saved => {
+                self.sfx.push(Sfx::Warp);
+                self.say("BALL SAVED - TRY AGAIN");
+            }
             Event::Tent if self.save.coins < ITEMS[0].price() => self.say("TENT: BRING 10 COINS"),
             Event::Tent => {
                 self.mode = Mode::Shop;
@@ -369,6 +373,10 @@ impl Game {
                 self.fade = 0.0;
                 self.arrive(to);
             }
+            return;
+        }
+        // Hold play until the wipe has opened, so nothing moves unseen.
+        if self.mode == Mode::Play && self.fade < FADE {
             return;
         }
         match self.mode {
@@ -878,7 +886,7 @@ mod tests {
     }
     fn settle(g: &mut Game) {
         g.tick(0);
-        while g.goto.is_some() {
+        while g.goto.is_some() || g.fade < FADE {
             g.tick(0);
         }
     }

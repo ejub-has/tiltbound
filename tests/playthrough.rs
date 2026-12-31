@@ -1,6 +1,6 @@
 //! A clumsy flipper bot plays every room, to prove that each door, star and
 //! boss can actually be reached with the real physics.
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use tiltbound::game::*;
 use tiltbound::math::*;
 use tiltbound::rooms::*;
@@ -74,7 +74,7 @@ fn count(ev: &[Event], want: Event) -> usize {
 /// Plays several rooms at once, on at most half the machine's cores.
 fn play_all(ids: &[usize], mins: u32) -> Vec<(usize, Vec<Event>, usize, f32)> {
     let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let next = std::sync::atomic::AtomicUsize::new(0);
+    let next = AtomicUsize::new(0);
     let done = std::sync::Mutex::new(vec![]);
     std::thread::scope(|scope| {
         for _ in 0..(cores / 2).max(1) {
@@ -145,52 +145,138 @@ fn minigames_can_be_won_and_lost() {
     assert!(bad.is_empty(), "minigames unbalanced: {bad:?}");
 }
 
-/// Plays the real game loop from a new save through button presses alone:
-/// falling, climbing, shopping and gates included. Returns hours played.
-/// Gives up early once `won` says another run has finished.
-fn campaign(seed: u32, max_hours: u32, won: &AtomicBool) -> (Save, f32) {
-    let mut g = Game::new(Save::default(), seed);
-    let mut bot = Bot::new(seed);
-    let limit = max_hours * 216_000;
-    let mut frames = 0;
-    while frames < limit && !g.save.finished && !won.load(Relaxed) {
-        frames += 1;
-        let pulse = frames % 2 == 0;
-        let keys = match g.mode {
-            Mode::Play => {
-                let [l, r] = bot.act(&g.sim);
-                let boss = g.sim.boss.is_some() && g.sim.time > 1.0;
-                (l as u32 * LEFT) | (r as u32 * RIGHT) | ((boss && pulse) as u32 * ACT)
+/// Stars held when starting each world, then the finale: five of the six in
+/// every world, which is what the last gate asks for.
+const HELD: [u32; 6] = [0, 5, 10, 15, 20, 25];
+
+/// A player who can aim, imperfectly: when a ball reaches a flipper it tries
+/// several timings on a copy of the room and usually picks the best one.
+struct Aimer {
+    rng: Rng,
+    wait: i32,
+    hold: i32,
+    side: u32,
+}
+impl Aimer {
+    fn act(&mut self, g: &Game, w: usize) -> u32 {
+        self.wait -= 1;
+        if self.wait < 0 {
+            self.hold -= 1;
+        }
+        // Six idle frames between shots let the flipper drop again.
+        if self.hold < -6 {
+            let ready = |b: &&Ball| b.v.y > -5.0 && (138.0..166.0).contains(&b.p.y) && (62.0..138.0).contains(&b.p.x);
+            let Some(b) = g.sim.balls.iter().find(ready) else { return 0 };
+            self.side = if b.p.x < 100.0 { LEFT } else { RIGHT };
+            self.wait = if self.rng.unit() < 0.3 {
+                self.rng.range(0.0, 12.0) as i32
+            } else {
+                (0..12).max_by_key(|&d| self.score(g, w, d)).unwrap()
+            };
+            self.hold = 10;
+        }
+        if self.wait < 0 && self.hold > 0 {
+            self.side
+        } else {
+            0
+        }
+    }
+    /// How well a flip after `delay` frames turns out over the next two seconds.
+    fn score(&self, g: &Game, w: usize, delay: i32) -> i32 {
+        let mut s = g.sim.clone();
+        let worth = |s: &Sim| {
+            let hits = s.switches.iter().filter(|&&x| x).count() + s.crates.iter().filter(|&&x| !x).count();
+            let foes: i32 = s.foes.iter().map(|f| f.hp.max(0)).sum();
+            hits as i32 * 8 - foes * 8 - s.boss.as_ref().map_or(0, |b| b.hp * 30)
+        };
+        let start = worth(&s);
+        for f in 0..120 {
+            let up = f > delay && f <= delay + 10;
+            for e in s.tick(up && self.side == LEFT, up && self.side == RIGHT, false) {
+                let gain = worth(&s) - start;
+                match e {
+                    Event::Star => return gain + 100,
+                    Event::BossDown => return gain + 300,
+                    Event::Drain => return gain - 60,
+                    Event::Enter(to) => {
+                        let onward = match to {
+                            HUB2 => w >= 2,
+                            32 | FINAL => w == 5,
+                            _ => world_of(to) == Some(w),
+                        };
+                        // Prefer to leave with this room's star in hand.
+                        let star = star_bit(g.room).is_some() && !g.save.has_star(g.room);
+                        return gain + if !onward { -60 } else if star { 5 } else { 80 };
+                    }
+                    _ => {}
+                }
             }
-            // Buy the first thing it can afford, play arcade games when able.
+        }
+        worth(&s) - start
+    }
+}
+
+/// Plays one leg of the real game through button presses alone: falling,
+/// climbing, shopping and gates included. Leg `w` starts with only what the
+/// legs before it guarantee, and must earn what the next leg starts with, so
+/// all six together prove a new game can be finished. Returns bot-hours.
+fn leg(w: usize, max_hours: u32) -> Option<f32> {
+    let start = Save { stars: (1 << HELD[w]) - 1, keys: (1 << w) - 1, ..Save::default() };
+    let mut g = Game::new(start, w as u32 + 1);
+    let mut bot = Aimer { rng: Rng::new(w as u32 + 1), wait: 0, hold: 0, side: LEFT };
+    for frame in 1..max_hours * 216_000 {
+        let pulse = frame % 2 == 0;
+        let lost = match g.room {
+            HUB | HUB2 => false,
+            id if id >= FINAL - 1 => w < 5,
+            id => world_of(id) != Some(w),
+        };
+        let keys = match g.mode {
+            // In the wrong world: quit from the map and continue at the plaza.
+            Mode::Play if lost => pulse as u32 * START,
+            Mode::Pause => [DOWN, 0, ACT, 0][frame as usize % 4],
+            Mode::Play => {
+                let boss = g.sim.boss.is_some() && g.sim.time > 1.0;
+                bot.act(&g, w) | ((boss && pulse) as u32 * ACT)
+            }
+            // Buy the first thing it can afford.
             Mode::Shop if g.save.item.is_none() && g.save.coins >= 10 => pulse as u32 * ACT,
-            Mode::Arcade if g.save.blue >= 3 => pulse as u32 * ACT,
             Mode::Shop | Mode::Arcade => pulse as u32 * START,
             _ => pulse as u32 * ACT,
         };
         g.tick(keys);
         g.sfx.clear();
+        let done = match HELD.get(w + 1) {
+            Some(&next) => g.save.has_key(w) && g.save.star_count() >= next,
+            None => g.save.finished,
+        };
+        // A room nobody can leave would show up as one endless visit.
+        assert!(g.sim.time < 1800.0, "leg {w}: stuck in {} at {:?}", g.sim.room.name, g.sim.balls[0]);
+        if done {
+            return Some(frame as f32 / 216_000.0);
+        }
     }
-    (g.save, frames as f32 / 216_000.0)
+    None
 }
 
-/// Several bots start new games side by side; one reaching the end is proof
-/// enough, and stops the rest.
 #[test]
 fn a_new_game_can_be_finished() {
     let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let won = AtomicBool::new(false);
+    let next = AtomicUsize::new(0);
+    let stuck = std::sync::Mutex::new(vec![]);
     std::thread::scope(|scope| {
-        for seed in 1..=(cores / 2).max(2) as u32 {
-            let won = &won;
-            scope.spawn(move || {
-                let (save, hours) = campaign(seed, 400, won);
-                if save.finished {
-                    won.store(true, Relaxed);
-                    println!("seed {seed}: finished in {hours:.1} bot-hours with {} stars", save.star_count());
+        for _ in 0..(cores / 2).max(1) {
+            scope.spawn(|| loop {
+                let w = next.fetch_add(1, Relaxed);
+                if w >= HELD.len() {
+                    break;
+                }
+                match leg(w, 20) {
+                    Some(h) => println!("leg {w}: {h:.1} bot-hours"),
+                    None => stuck.lock().unwrap().push(w),
                 }
             });
         }
     });
-    assert!(won.into_inner());
+    assert_eq!(stuck.into_inner().unwrap(), Vec::<usize>::new(), "legs that could not be finished");
 }

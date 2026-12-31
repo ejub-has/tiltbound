@@ -320,7 +320,7 @@ pub fn room(id: usize) -> Room {
             .wall(125.0, 14.0, 125.0, 30.0)
             .coins(35.0, 88.0, 75.0, 98.0, 3)
             .coins(125.0, 98.0, 165.0, 88.0, 3)
-            .tent(176.0, 62.0),
+            .tent(174.0, 62.0),
         1 => r("UPPER COURT", T_HUB)
             .w(60.0, 14, Stars(9))
             .e(60.0, 20, Stars(14))
@@ -342,7 +342,7 @@ pub fn room(id: usize) -> Room {
             .star(180.0, 66.0, Open)
             .wall(160.0, 78.0, 176.0, 86.0)
             .coins(80.0, 30.0, 120.0, 30.0, 4)
-            .tent(24.0, 98.0),
+            .tent(26.0, 95.0),
         3 => r("BEETLE LANE", T_MEADOW)
             .n(60.0, 5, Foes)
             .e(58.0, 4, Open)
@@ -369,14 +369,14 @@ pub fn room(id: usize) -> Room {
             .n(100.0, 6, Open)
             .w(48.0, 7, Stars(3))
             .rotor(100.0, 50.0, 22.0, 1.6)
-            .tgt(38.0, 82.0)
+            .tgt(44.0, 80.0)
             .tgt(162.0, 82.0)
             .star(162.0, 34.0, Switches)
             .bump(55.0, 24.0)
             .bump(145.0, 60.0)
             .coins(75.0, 86.0, 125.0, 86.0, 4)
             .blue(180.0, 50.0)
-            .tent(24.0, 100.0),
+            .tent(26.0, 95.0),
         6 => r("CRATE ORCHARD", T_MEADOW)
             .n(100.0, 7, Stars(3))
             .crates(&[(55.0, 40.0), (75.0, 40.0), (125.0, 40.0), (145.0, 40.0), (65.0, 58.0), (135.0, 58.0)])
@@ -401,7 +401,7 @@ pub fn room(id: usize) -> Room {
             .wall(140.0, 24.0, 158.0, 36.0)
             .coins(40.0, 80.0, 60.0, 95.0, 3)
             .coins(140.0, 95.0, 160.0, 80.0, 3)
-            .tent(176.0, 98.0),
+            .tent(174.0, 95.0),
         9 => r("CACTUS ROW", T_DESERT)
             .n(140.0, 11, Foes)
             .w(60.0, 10, Open)
@@ -433,7 +433,7 @@ pub fn room(id: usize) -> Room {
             .kick(24.0, 86.0, 40.0, 98.0)
             .kick(176.0, 86.0, 160.0, 98.0)
             .coins(60.0, 18.0, 140.0, 18.0, 5)
-            .tent(24.0, 64.0),
+            .tent(26.0, 64.0),
         12 => r("MIRAGE STEPS", T_DESERT)
             .n(100.0, 13, Stars(8))
             .wall(40.0, 74.0, 66.0, 74.0)
@@ -463,7 +463,7 @@ pub fn room(id: usize) -> Room {
             .star(38.0, 28.0, Switches)
             .coins(50.0, 90.0, 80.0, 100.0, 3)
             .coins(120.0, 100.0, 150.0, 90.0, 3)
-            .tent(176.0, 98.0),
+            .tent(174.0, 95.0),
         15 => r("SNOWBIRD SLIDE", T_ICE)
             .n(60.0, 17, Foes)
             .w(60.0, 16, Open)
@@ -502,7 +502,7 @@ pub fn room(id: usize) -> Room {
             .bump(160.0, 80.0)
             .coins(40.0, 84.0, 70.0, 92.0, 3)
             .blue(30.0, 30.0)
-            .tent(24.0, 92.0),
+            .tent(26.0, 92.0),
         18 => r("BLIZZARD BRIDGE", T_ICE)
             .n(60.0, 19, Stars(13))
             .zone(20.0, 30.0, 180.0, 56.0, Push(75.0, 0.0))
@@ -528,7 +528,7 @@ pub fn room(id: usize) -> Room {
             .bump(60.0, 62.0)
             .bump(140.0, 62.0)
             .coins(40.0, 86.0, 70.0, 98.0, 3)
-            .tent(176.0, 92.0),
+            .tent(174.0, 92.0),
         21 => r("JELLY DRIFT", T_OCEAN)
             .n(100.0, 23, Foes)
             .e(56.0, 22, Open)
@@ -562,7 +562,7 @@ pub fn room(id: usize) -> Room {
             .star(172.0, 32.0, Switches)
             .coins(60.0, 96.0, 140.0, 96.0, 5)
             .blue(30.0, 80.0)
-            .tent(24.0, 104.0),
+            .tent(26.0, 95.0),
         24 => r("SHIPWRECK HOLD", T_OCEAN)
             .n(100.0, 25, Stars(18))
             .crates(&[(60.0, 30.0), (76.0, 36.0), (124.0, 36.0), (140.0, 30.0)])
@@ -587,7 +587,7 @@ pub fn room(id: usize) -> Room {
             .tgt(176.0, 80.0)
             .star(26.0, 32.0, Switches)
             .coins(80.0, 80.0, 120.0, 80.0, 4)
-            .tent(24.0, 98.0),
+            .tent(26.0, 95.0),
         27 => r("CONVEYOR HALL", T_CLOCK)
             .n(150.0, 29, Foes)
             .e(60.0, 28, Open)
@@ -620,7 +620,7 @@ pub fn room(id: usize) -> Room {
             .chute((178.0, 88.0), (30.0, 80.0), (50.0, -140.0))
             .coins(80.0, 90.0, 120.0, 90.0, 4)
             .blue(60.0, 48.0)
-            .tent(24.0, 104.0),
+            .tent(26.0, 95.0),
         30 => r("ESCAPEMENT", T_CLOCK)
             .n(140.0, 31, Stars(23))
             .rotor(50.0, 56.0, 15.0, 2.4)
@@ -646,7 +646,7 @@ pub fn room(id: usize) -> Room {
             .bump(100.0, 44.0)
             .coins(30.0, 30.0, 30.0, 80.0, 5)
             .coins(170.0, 30.0, 170.0, 80.0, 5)
-            .tent(24.0, 98.0),
+            .tent(26.0, 95.0),
         33 => r("THRONE OF THE TILT KING", T_CITADEL)
             .boss(5)
             .bump(22.0, 66.0)
